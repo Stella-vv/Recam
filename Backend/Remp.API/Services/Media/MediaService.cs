@@ -2,6 +2,7 @@ using Remp.DataAccess.Repositories;
 using Remp.Models.Entities;
 using Remp.Models.Enums;
 using Remp.Models.Logs;
+using Remp.Models.Results;
 
 namespace Remp.API.Services.Media;
 
@@ -51,12 +52,25 @@ public class MediaService : IMediaService
         return true;
     }
 
-    public async Task<int?> UploadAsync(int listingCaseId, string userId, MediaType mediaType, Stream content, string contentType, CancellationToken cancellationToken)
+    public async Task<UploadMediaResult> UploadAsync(int listingCaseId, string userId, MediaType mediaType, string fileName, Stream content, string contentType, CancellationToken cancellationToken)
     {
         var listingCase = await _listingCaseRepository.GetOwnedListingCaseAsync(listingCaseId, userId);
         if(listingCase == null)
         {
-            return null;
+            UploadMediaResult result = new UploadMediaResult()
+            {
+                Status = UploadMediaStatus.ListingCaseNotFound
+            };
+            return result;
+        }
+
+        if(!IsAllowedExtension(mediaType, fileName))
+        {
+            UploadMediaResult result = new UploadMediaResult()
+            {
+                Status = UploadMediaStatus.InvalidFileExtension
+            };
+            return result;
         }
 
         var blobName = $"listings/{listingCaseId}/{Guid.NewGuid():N}";
@@ -109,6 +123,38 @@ public class MediaService : IMediaService
             throw;
         }
 
-        return mediaAsset.Id;
+        UploadMediaResult successResult = new UploadMediaResult()
+        {
+            Status = UploadMediaStatus.Success,
+            MediaId = mediaAsset.Id
+        };
+
+        return successResult;
+    }
+
+    private static bool IsAllowedExtension(MediaType mediaType, string fileName)
+    {
+        var type = Path.GetExtension(fileName);
+        if(mediaType == MediaType.Photo)
+        {
+            return string.Equals(type, ".jpg", StringComparison.OrdinalIgnoreCase) || string.Equals(type, ".png", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if(mediaType == MediaType.Video)
+        {
+            return string.Equals(type, ".mp4", StringComparison.OrdinalIgnoreCase) || string.Equals(type, ".mov", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if(mediaType == MediaType.VrTour)
+        {
+            return string.Equals(type, ".gltf", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if(mediaType == MediaType.FloorPlan)
+        {
+            return string.Equals(type, ".pdf", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
     }
 }
