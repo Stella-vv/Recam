@@ -58,13 +58,24 @@ public class MediaController : ControllerBase
 
         using var content = file.OpenReadStream();
 
-        int? mediaId = await _mediaService.UploadAsync(listingCaseId, userId, mediaType.Value, content, file.ContentType, cancellationToken);
-        if(mediaId == null)
+        var result = await _mediaService.UploadAsync(listingCaseId, userId, mediaType.Value, file.FileName, content, file.ContentType, cancellationToken);
+
+        if(result.Status == UploadMediaStatus.ListingCaseNotFound)
         {
             return NotFound(ApiResponse<object>.Fail("Listing case not found."));
         }
 
-        return StatusCode(StatusCodes.Status201Created, ApiResponse<object>.Ok(new { mediaId = mediaId.Value }));
+        if(result.Status == UploadMediaStatus.InvalidFileExtension)
+        {
+            return BadRequest(ApiResponse<object>.Fail("The file extension is not supported for the selected media type."));
+        }
+
+        if(result.Status == UploadMediaStatus.Success)
+        {
+            return StatusCode(StatusCodes.Status201Created, ApiResponse<object>.Ok(new { mediaId = result.MediaId }));
+        }
+
+        return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.Fail("Unexpected media upload status."));
 
     }
 
